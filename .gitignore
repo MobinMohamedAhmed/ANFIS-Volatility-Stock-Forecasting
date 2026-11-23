@@ -1,5 +1,9 @@
 # Dataset
 sp500_daily.csv
 
+# The features dataset (engineered from the original one), 
+# that the main .ipynb code constructs
+features.csv
 # Python virtual environment
 .venv/
+
