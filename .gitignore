@@ -7,3 +7,5 @@ features.csv
 # Python virtual environment
 .venv/
 
+anfis_forecaster copy.ipynb
+anfis-rules.png
