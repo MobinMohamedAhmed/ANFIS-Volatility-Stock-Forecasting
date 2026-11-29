@@ -2,7 +2,7 @@
 sp500_daily.csv
 
 # The features dataset (engineered from the original one), 
-# that the main .ipynb code constructs
+# that anfis_forecaster.py constructs
 features.csv
 # Python virtual environment
 .venv/
@@ -20,3 +20,6 @@ report/figures/target.png
 report/figures/test_forecasts.png
 report/main.pdf
 anfis_forecaster copy 2.ipynb
+
+# IEEE report (kept local)
+report_ieee/
