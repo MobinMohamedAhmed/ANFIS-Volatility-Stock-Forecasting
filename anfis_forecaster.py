@@ -130,6 +130,7 @@ class ANFIS:
 
 # ------------------------------------------------------------------ helpers
 def evaluate(y_true, y_pred):
+    """MAE and RMSE as plain numbers in percentage points of daily volatility (y is a fraction, so x 100)."""
     e = np.asarray(y_true) - np.asarray(y_pred)
     return np.mean(np.abs(e)) * 100, np.sqrt(np.mean(e ** 2)) * 100
 
@@ -315,7 +316,7 @@ starts = []
 for s in range(10):
     m_s = ANFIS(init="random", seed=s, learning_rate=0.05, epochs=150).fit(X_train_s, y_tr, X_val_s, y_va)
     starts.append(evaluate(y_val, m_s.predict(X_val_s) / 100))
-starts = pd.DataFrame(starts, columns=["val MAE %", "val RMSE %"])
+starts = pd.DataFrame(starts, columns=["val MAE", "val RMSE"])
 print("ten random starts:\n", starts.agg(["mean", "std", "min", "max"]).round(3))
 
 print("\nrule-count experiment (validation):")
@@ -342,26 +343,26 @@ print("\nlinear coefficients (standardised inputs):", lin.coef_.round(3), lin.in
 pred_val = {"Training mean": np.full(len(y_val), y_train.mean()), "Persistence": pred_persist_val,
             "HAR-style linear": lin.predict(X_val_s) / 100, "MLP (8 neurons)": mlp.predict(X_val_s) / 100,
             "ANFIS (8 rules)": anfis.predict(X_val_s) / 100}
-val_results = pd.DataFrame({k: evaluate(y_val.values, v) for k, v in pred_val.items()}, index=["MAE %", "RMSE %"]).T
+val_results = pd.DataFrame({k: evaluate(y_val.values, v) for k, v in pred_val.items()}, index=["MAE", "RMSE"]).T
 val_results["R2"] = [r_squared(y_val.values, v) for v in pred_val.values()]
 # Reading R2 (validation): the training mean is below 0 because 2022-2023 is more volatile than 2015-2021;
 # persistence is only about 0.07 (it copies the noise of last week); linear, MLP and ANFIS reach about 0.23-0.25.
-print("\n== Validation results (all models) ==")
+print("\n== Validation results (MAE, RMSE in percentage points of daily volatility) ==")
 print(val_results.round(3).to_string())
 
-print("\n== Test results ==")
+print("\n== Test results (MAE, RMSE in percentage points of daily volatility) ==")
 pred_test = {"Training mean": np.full(len(y_test), y_train.mean()),
              "Persistence": X_test["vol5"].values,
              "HAR-style linear": lin.predict(X_test_s) / 100,
              "MLP (8 neurons)": mlp.predict(X_test_s) / 100,
              "ANFIS (8 rules)": anfis.predict(X_test_s) / 100}
-test_results = pd.DataFrame({k: evaluate(y_test.values, v) for k, v in pred_test.items()}, index=["MAE %", "RMSE %"]).T
+test_results = pd.DataFrame({k: evaluate(y_test.values, v) for k, v in pred_test.items()}, index=["MAE", "RMSE"]).T
 test_results["R2"] = [r_squared(y_test.values, v) for v in pred_test.values()]
 # Reading R2 (test): the three learned models explain about a fifth of the variation (0.196-0.207), persistence is
 # slightly below 0 and the training mean is about 0 (the test mean equals the training mean). The low level comes from
 # the noisy target and unforeseeable shocks, not from the ANFIS; R2 ranks the models like the RMSE and adds no new evidence.
-test_results["MAE vs persistence %"] = (1 - test_results["MAE %"] / test_results.loc["Persistence", "MAE %"]) * 100
-test_results["RMSE vs persistence %"] = (1 - test_results["RMSE %"] / test_results.loc["Persistence", "RMSE %"]) * 100
+test_results["MAE vs persistence %"] = (1 - test_results["MAE"] / test_results.loc["Persistence", "MAE"]) * 100
+test_results["RMSE vs persistence %"] = (1 - test_results["RMSE"] / test_results.loc["Persistence", "RMSE"]) * 100
 print(test_results.round(3).to_string())
 
 fig_models = ["Persistence", "HAR-style linear", "MLP (8 neurons)", "ANFIS (8 rules)"]
@@ -379,7 +380,7 @@ for k in fig_models:
     print(f"{k:18s} QLIKE {qlike(y_te, pred_test[k] * 100):.4f}  MZ intercept {a_:+.3f}  slope {b_:.3f}  MZ R2 {r2_:.3f}")
 # MZ R2 (about 0.24-0.25) is higher than the test R2 (about 0.20) because the regression first rescales the forecast by a and b.
 
-print("\n== Error by calendar year and without the April 2025 shock (test MAE %) ==")
+print("\n== Error by calendar year and without the April 2025 shock (test MAE) ==")
 for label, mask in [("2024", y_test.index.year == 2024), ("2025", y_test.index.year == 2025),
                     ("excl. 2025-03-31..2025-04-30", ~((y_test.index >= "2025-03-31") & (y_test.index <= "2025-04-30")))]:
     print(label, mask.sum(), {k: round(np.abs(y_te[mask] - v[mask] * 100).mean(), 3) for k, v in pred_test.items() if k in fig_models})
@@ -396,7 +397,7 @@ print(pd.DataFrame(rows).set_index("model").round(3))
 
 idx = np.arange(0, len(y_test), 5)
 print("\nnon-overlapping origins n =", len(idx))
-print(pd.DataFrame({k: evaluate(y_test.values[idx], v[idx]) for k, v in pred_test.items()}, index=["MAE %", "RMSE %"]).T.round(3))
+print(pd.DataFrame({k: evaluate(y_test.values[idx], v[idx]) for k, v in pred_test.items()}, index=["MAE", "RMSE"]).T.round(3))
 abs_err = {k: np.abs(y_test.values - v) * 100 for k, v in pred_test.items()}
 for a_, b_ in [("ANFIS (8 rules)", "Persistence"), ("MLP (8 neurons)", "Persistence"), ("ANFIS (8 rules)", "MLP (8 neurons)"),
                ("ANFIS (8 rules)", "HAR-style linear")]:
