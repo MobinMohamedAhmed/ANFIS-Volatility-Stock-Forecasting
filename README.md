@@ -8,13 +8,15 @@ Course project for ACIT4620 Computational Intelligence (OsloMet), Group 9, topic
 
 ## Main results (test set, 2024-2025)
 
-| Model | Parameters | MAE % | RMSE % |
-|---|---|---|---|
-| Training mean | 1 | 0.349 | 0.616 |
-| Persistence | 0 | 0.366 | 0.625 |
-| HAR-style linear regression | 4 | 0.324 | 0.550 |
-| MLP (8 neurons) | 41 | **0.313** | **0.549** |
-| ANFIS (8 rules) | 44 | 0.319 | 0.553 |
+| Model | Parameters | MAE % | RMSE % | R² |
+|---|---|---|---|---|
+| Training mean | 1 | 0.349 | 0.616 | 0.000 |
+| Persistence | 0 | 0.366 | 0.625 | -0.028 |
+| HAR-style linear regression | 4 | 0.324 | 0.550 | 0.205 |
+| MLP (8 neurons) | 41 | **0.313** | **0.549** | **0.207** |
+| ANFIS (8 rules) | 44 | 0.319 | 0.553 | 0.196 |
+
+R² is the share of the variation of next-week volatility explained by the forecast (1 minus the squared error divided by the variance of the actual values in the test period). It is a rescaling of the RMSE, so it ranks the models in the same order; the three learned models explain about a fifth of the variation. It is not the same as the R² of the Mincer-Zarnowitz regression, which first recalibrates the forecast.
 
 The ANFIS is about 13% better than persistence (MAE) and as accurate as the MLP and the linear model (block-bootstrap intervals for the differences contain 0), not more accurate. Its value is the readable rule structure: a calm-market rule driven by 20-day volatility and a turbulent-market rule driven by 5-day volatility.
 
@@ -89,7 +91,7 @@ Note: the project proposal names the `^GSPC` index through September 2026. We us
 3. **Split:** chronological, train 2015-2021, validation 2022-2023, test 2024-2025 (last 5 rows of train and validation dropped to avoid overlapping targets). Inputs are standardised with training data only.
 4. **Baselines and MLP:** training mean, persistence, MLP grid search on validation data, five random seeds.
 5. **ANFIS:** `ANFIS` class (Gaussian membership functions, 8 grid rules, hybrid learning with least squares for the rule coefficients and gradient descent for the Gaussians), gradient check against finite differences, training with early stopping, learning-rate and random-start checks, rule-count experiment (8, 27, 64 rules), and an input ablation on validation data.
-6. **Comparison on the test set (scored once):** HAR-style linear regression, MAE and RMSE, QLIKE, Mincer-Zarnowitz regression, errors by year and without the April 2025 shock, calm vs turbulent days, non-overlapping origins and block bootstrap.
+6. **Comparison on the test set (scored once):** HAR-style linear regression, MAE, RMSE and R², QLIKE, Mincer-Zarnowitz regression, errors by year and without the April 2025 shock, calm vs turbulent days, non-overlapping origins and block bootstrap.
 7. **Interpretation:** membership functions, the eight rules, rule weights over time and by regime, walk-through of one calm and one turbulent day.
 
 Figures written: `returns`, `target`, `price_splits`, `acf`, `learning_curve`, `test_forecasts`, `scatter`, `residuals`, `membership_functions` and `rule_weights` (all `.png`).

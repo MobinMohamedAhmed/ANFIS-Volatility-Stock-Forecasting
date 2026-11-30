@@ -1,8 +1,8 @@
 """Forecasting S&P 500 volatility with an ANFIS, ACIT4620 Group 9.
 
 One script for the whole project: data checks, features, chronological split, baselines, MLP,
-ANFIS (from scratch, NumPy only), gradient check, test comparison, robustness checks, extra
-analyses (ablation, QLIKE, Mincer-Zarnowitz, sub-periods) and rule interpretation.
+ANFIS (from scratch, NumPy only), gradient check, test comparison (MAE, RMSE and R^2), robustness
+checks, extra analyses (ablation, QLIKE, Mincer-Zarnowitz, sub-periods) and rule interpretation.
 
 Usage:   python anfis_forecaster.py [figure_directory]        (default: figures)
 Input:   sp500_daily.csv with the columns Date,Open,High,Low,Close,Volume in the working
@@ -134,6 +134,16 @@ def evaluate(y_true, y_pred):
     return np.mean(np.abs(e)) * 100, np.sqrt(np.mean(e ** 2)) * 100
 
 
+def r_squared(y_true, y_pred):
+    """Out-of-sample R^2 = 1 - SSE/SST, with SST taken around the mean of the period being scored.
+    1 is a perfect forecast, 0 is no better than predicting that period's mean, below 0 is worse.
+    It is a rescaling of the RMSE (R^2 = 1 - RMSE^2 / Var(y)), so it ranks models like the RMSE.
+    Weekly volatility is expected to give a low R^2: the target is the RMS of only five daily returns,
+    a noisy proxy of true volatility (Andersen and Bollerslev, 1998), and lagged inputs cannot foresee shocks."""
+    y_true = np.asarray(y_true)
+    return 1 - np.sum((y_true - np.asarray(y_pred)) ** 2) / np.sum((y_true - y_true.mean()) ** 2)
+
+
 def qlike(y_true_pct, y_pred_pct, floor=0.05):
     """QLIKE loss on the variance scale; forecasts are floored at 0.05 % per day."""
     h = np.maximum(y_pred_pct, floor) ** 2
@@ -142,7 +152,8 @@ def qlike(y_true_pct, y_pred_pct, floor=0.05):
 
 
 def mincer_zarnowitz(y_true, y_pred):
-    """OLS of actual on forecast: y = a + b * yhat. Returns a, b, R^2."""
+    """OLS of actual on forecast: y = a + b * yhat. Returns a, b and the regression R^2 (squared
+    correlation). It differs from r_squared(): the forecast is first recalibrated by a and b."""
     b, a = np.polyfit(y_pred, y_true, 1)
     r2 = np.corrcoef(y_pred, y_true)[0, 1] ** 2
     return a, b, r2
@@ -326,18 +337,32 @@ for name, cols in subsets.items():
           f"ANFIS {np.round(evaluate(y_val, an_s.predict(Xv) / 100), 3)} ({len(an_s.rules)} rules, epoch {an_s.best_epoch})")
 
 # ------------------------------------------------------------------ 5. final test comparison (test set scored once)
-print("\n== Test results ==")
 lin = LinearRegression().fit(X_train_s, y_tr)
-print("linear coefficients (standardised inputs):", lin.coef_.round(3), lin.intercept_.round(3))
+print("\nlinear coefficients (standardised inputs):", lin.coef_.round(3), lin.intercept_.round(3))
+pred_val = {"Training mean": np.full(len(y_val), y_train.mean()), "Persistence": pred_persist_val,
+            "HAR-style linear": lin.predict(X_val_s) / 100, "MLP (8 neurons)": mlp.predict(X_val_s) / 100,
+            "ANFIS (8 rules)": anfis.predict(X_val_s) / 100}
+val_results = pd.DataFrame({k: evaluate(y_val.values, v) for k, v in pred_val.items()}, index=["MAE %", "RMSE %"]).T
+val_results["R2"] = [r_squared(y_val.values, v) for v in pred_val.values()]
+# Reading R2 (validation): the training mean is below 0 because 2022-2023 is more volatile than 2015-2021;
+# persistence is only about 0.07 (it copies the noise of last week); linear, MLP and ANFIS reach about 0.23-0.25.
+print("\n== Validation results (all models) ==")
+print(val_results.round(3).to_string())
+
+print("\n== Test results ==")
 pred_test = {"Training mean": np.full(len(y_test), y_train.mean()),
              "Persistence": X_test["vol5"].values,
              "HAR-style linear": lin.predict(X_test_s) / 100,
              "MLP (8 neurons)": mlp.predict(X_test_s) / 100,
              "ANFIS (8 rules)": anfis.predict(X_test_s) / 100}
 test_results = pd.DataFrame({k: evaluate(y_test.values, v) for k, v in pred_test.items()}, index=["MAE %", "RMSE %"]).T
+test_results["R2"] = [r_squared(y_test.values, v) for v in pred_test.values()]
+# Reading R2 (test): the three learned models explain about a fifth of the variation (0.196-0.207), persistence is
+# slightly below 0 and the training mean is about 0 (the test mean equals the training mean). The low level comes from
+# the noisy target and unforeseeable shocks, not from the ANFIS; R2 ranks the models like the RMSE and adds no new evidence.
 test_results["MAE vs persistence %"] = (1 - test_results["MAE %"] / test_results.loc["Persistence", "MAE %"]) * 100
 test_results["RMSE vs persistence %"] = (1 - test_results["RMSE %"] / test_results.loc["Persistence", "RMSE %"]) * 100
-print(test_results.round(3))
+print(test_results.round(3).to_string())
 
 fig_models = ["Persistence", "HAR-style linear", "MLP (8 neurons)", "ANFIS (8 rules)"]
 
@@ -351,7 +376,8 @@ print("\nnegative or tiny forecasts (<0.05 %):", {k: int((v * 100 < 0.05).sum())
 print("\n== Additional forecast-quality measures (test) ==")
 for k in fig_models:
     a_, b_, r2_ = mincer_zarnowitz(y_te, pred_test[k] * 100)
-    print(f"{k:18s} QLIKE {qlike(y_te, pred_test[k] * 100):.4f}  MZ intercept {a_:+.3f}  slope {b_:.3f}  R2 {r2_:.3f}")
+    print(f"{k:18s} QLIKE {qlike(y_te, pred_test[k] * 100):.4f}  MZ intercept {a_:+.3f}  slope {b_:.3f}  MZ R2 {r2_:.3f}")
+# MZ R2 (about 0.24-0.25) is higher than the test R2 (about 0.20) because the regression first rescales the forecast by a and b.
 
 print("\n== Error by calendar year and without the April 2025 shock (test MAE %) ==")
 for label, mask in [("2024", y_test.index.year == 2024), ("2025", y_test.index.year == 2025),
