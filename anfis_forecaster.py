@@ -456,7 +456,7 @@ for tag, date in [("calmest validation day", val["vol20"].idxmin()), ("most turb
 
 # ---- figure: membership functions (solid = start = final model, dotted = 300 epochs without early stopping)
 to_pct = lambda z, f: z * scale_[f] + mean_[f]
-fig, axes = plt.subplots(1, 3, figsize=(10, 3))
+fig, axes = plt.subplots(3, 1, figsize=(3.5, 5.6), sharex=True)   # one panel per input, stacked to fit one column of the report
 for f, ax in enumerate(axes):
     lo_pct = X_train[INPUTS[f]].min() * 100
     x_pct = np.linspace(0, 3, 500)
@@ -466,9 +466,9 @@ for f, ax in enumerate(axes):
         ax.plot(x_pct, ANFIS.gaussian(z, anfis.centers0[f, k], anfis.sigmas0[f, k]), c=col, lw=2, label=f"{name}: start (25% / 75% mark)")
         ax.plot(x_pct, ANFIS.gaussian(z, anfis_long.centers[f, k], anfis_long.sigmas[f, k]), c=col, ls=":", label=f"{name}: after 300 epochs")
         ax.plot(to_pct(anfis.centers0[f, k], f), 1, "o", c=col)
-    ax.set_title(INPUTS[f], fontsize=9); ax.set_xlabel("% per day"); ax.set_xlim(0, 3); ax.grid(alpha=0.3)
-axes[0].set_ylabel("membership degree"); axes[0].legend(fontsize=6, loc="upper right")
-fig.suptitle("Membership functions: start (solid, = final model) vs. 300 epochs without early stopping (dotted)", fontsize=9)
+    ax.set_title(INPUTS[f], fontsize=9); ax.set_xlim(0, 3); ax.set_ylabel("membership degree", fontsize=7); ax.grid(alpha=0.3)
+axes[-1].set_xlabel("% per day")
+axes[0].legend(fontsize=5.5, loc="upper right")
 save("membership_functions.png")
 
 # ---- figure: rule weights over the test period (10-day average, for readability only)
